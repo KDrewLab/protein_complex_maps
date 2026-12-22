@@ -8,25 +8,29 @@ Test coverage tags on each item:
 - **[TESTED*]** — exercised only if an external dependency/tool/network is available (see Section 0)
 - **[UNTESTED]** — no existing test reaches this code
 
-Unit-test status. Python 2 baseline = conda env `py2` (2.7.18, pandas 0.24, scipy 1.2, sklearn 0.20, Biopython 1.76); Python 3 = anaconda base (3.8.5).
+Unit-test status. Python 2 baseline = conda env `py2` (2.7.18, pandas 0.24, scipy 1.2, sklearn 0.20, Biopython 1.76); Python 3 = anaconda base (3.8.5) and conda env `py3colab` (3.12, current numpy/pandas/scipy/sklearn — a Colab-like env, see Section 0).
 External tools: ClusterONE `/home/kdrew/programs/cluster_one-1.0.jar`, MCL `/home/kdrew/local/bin/mcl` (Java 11).
 **In scope: ClusterONE and MCL only.** CFinder, CliXO and agglomod (networkx/agglomcluster) clustering paths are out of scope for now — not installed, not ported, not tested.
 
-| Test module | Python 2 (baseline) | Python 3 (today) | Notes |
+| Test module | Python 2 (baseline) | Python 3 (3.8 and 3.12) | Notes |
 |---|---|---|---|
 | `test_complex_comparison` | ✅ 19/19 | ✅ 19/19 | prints, `map()` and `xrange` fixed; stable across hash seeds 0-4; `testComplexComparisonTopN` added |
 | `test_split_complexes` | ✅ 3/3 | ✅ 3/3 | prints converted; `len(...)/2` → `//` (stable across hash seeds 0-4) |
 | `test_merge_complexes` | ✅ 1/1 | ✅ 1/1 | prints converted |
 | `test_features` | ✅ 2/2 | ✅ 2/2 | — |
-| `test_clustering_parameter_optimization` | ✅ `testClustering` (ClusterONE→MCL); `testClustering2` out of scope | ✅ `testClustering` | Text-mode temp files + `universal_newlines=True`; Py3 output identical to Py2 baseline `[['A','B','C'],['D','E','F']]`. `testClustering2` is CFinder→agglomod (out of scope) |
+| `test_clustering_parameter_optimization` | ✅ `testClustering` (ClusterONE→MCL); `testClustering2` out of scope | ✅ `testClustering` (now asserts the clusters) | Text-mode temp files + `universal_newlines=True`; Py3 output identical to Py2 baseline `[['A','B','C'],['D','E','F']]`. `testClustering2` is CFinder→agglomod (out of scope) |
 | `test_shared_bait_feature` | ✅ 9/9 | ✅ 9/9 | rpy2 removed (FDR now statsmodels); order-dependent pair lookups fixed (stable across hash seeds 0-9); `scipy.misc.comb` → `scipy.special.comb` |
 | `test_protein_util` | ❌ import fails (Py3-only module) | ✅ 1/1 (network) | Ported `get_from_uniprot` to UniProt REST API; skips if rest.uniprot.org unreachable. Module is Py3-only (no Py2 baseline ever existed) |
+| `test_compile` (new) | ✅ 1/1 | ✅ 1/1 | compiles all 75 package `.py` files (websites skipped), warnings as errors |
+| `test_prcurve` (new) | ✅ 3/3 | ✅ 3/3 | `_binary_clf_curve` copy vs sklearn; `main()` smoke runs |
+
+Full suite (`python -m unittest discover -s protein_complex_maps/test -t .`): **41 tests, 40 pass**; the only error is `testClustering2` (CFinder, out of scope). Same result against the pip-installed package and on Google Colab (at the time of the Colab run the suite had 37 tests, 36 passing).
 
 Python 2 reference outputs to match after conversion:
-- All asserted values in the 24 passing tests above.
-- `testClustering` (ClusterONE → MCL) returns `[['A', 'B', 'C'], ['D', 'E', 'F']]` (the test has no assertion; see Section 6).
+- All asserted values in the Py2-baseline tests above.
+- `testClustering` (ClusterONE → MCL) returns `[['A', 'B', 'C'], ['D', 'E', 'F']]` (now asserted by the test; see Section 6).
 
-How to run the clustering test without networkx/agglomcluster installed: a wrapper that inserts empty stub modules into `sys.modules` before running unittest (only the `agglomod` path uses them). Per decision, networkx/agglomcluster are **not** being installed.
+networkx/agglomcluster are **not** installed (per decision). They are now imported only inside the agglomod branch, so the suite runs without them; the earlier workaround (a wrapper inserting stub modules into `sys.modules`) is no longer needed.
 
 ---
 
@@ -75,9 +79,9 @@ How to run the clustering test without networkx/agglomcluster installed: a wrapp
 - [x] `evaluation/complex_comparison.py` `WeightedRandomGenerator`: 2to3 renamed `next` → `__next__`; added `next = __next__` alias so Py2 baseline tests still run — **[TESTED]**
 - [ ] Noise from 2to3 (harmless, optional cleanup): `list(d.keys())` / `list(range(...))` wrapping in loops/comprehensions where a view/range is fine
 - [ ] Implicit relative imports in `complex_map_website/` (`import complex_db`): 2to3 left them, works when run as a script from that directory; convert to absolute `protein_complex_maps.…` if imported as a package — **[UNTESTED]**
-- [ ] Update shebangs `#!/usr/bin/python` / `#!/usr/bin/env python` → `python3` (incl. test files and `features/ExtractFeatures/*`)
+- [ ] Update shebangs `#!/usr/bin/python` / `#!/usr/bin/env python` → `python3` — 11 files: 7 test files and 4 in `features/ExtractFeatures/` (`Features.py`, `canned_scripts/extract_features.py`, `average_features.py`, `print_elution_info.py`)
 - [ ] Remove now-redundant `from __future__ import print_function` (optional, cosmetic — kept for now so Py2 baseline comparisons still work)
-- **Untested**: apart from the 7 tested modules, the 2to3 changes are only verified to compile, not to run
+- **Untested**: apart from the tested modules (the 7 above plus `evaluation/plots/prcurve.py`), the 2to3 changes are only verified to compile (now checked for every file by `test/test_compile.py`), not to run
 
 ## 2. Semantic changes (review by hand)
 
@@ -111,14 +115,14 @@ How to run the clustering test without networkx/agglomcluster installed: a wrapp
 - [x] `clustering/network_clustering.py` `cluster_helper` ClusterONE + MCL path — same fix: input temp files (lines 232, 315) `NamedTemporaryFile(mode='w')`; ClusterONE `Popen(..., universal_newlines=True)`; MCL output was already read with `"r"`. Verified end-to-end (ClusterONE alone, ClusterONE+MCL, ClusterONE+MCL with `unweighted_one_step` + `trim2threshold`) on the unit-test network: Py3 output identical to original code on Py2; new code also unchanged on Py2; original code fails on Py3 with `TypeError: a bytes-like object is required`. No unit test — **[UNTESTED]** by the suite. Still open: CFinder `'rb'` (275) and CliXO `communicate()` (285) — out of scope; `dirTemp` leak fixed separately (see above)
 - [x] `postprocessing_util/complex_enrichment.py:44,48` — opened `'r'` in the `"rb"` sweep; `newline=''` not needed (files are read with `readlines()`/`split()`, not the `csv` module)
 - [x] `postprocessing_util/complex_enrichment.py:104` — `.encode('utf-8')` now only on Py2 (on Py3 it wrote `b'Caf\xc3\xa9...'` into the description column). Verified with a mocked g:Profiler response containing non-ASCII descriptions: Py3 output identical to original code on Py2 (after sorting columns — Py3 dicts keep insertion order, so the CSV column order differs, which is cosmetic); new code unchanged on Py2. No unit test — **[UNTESTED]** by the suite
-- [x] **Text files opened with `"rb"`** → `"r"`: 45 reads in 23 files (only `"rb"` left is the pickle at `postprocessing_util/complex_enrichment.py:53`). `complex_map_website/load_db.py` (feeds `csv.reader`) uses `"r", newline=''`. Verified end-to-end: `prcurve.py` (pair IDs no longer print as `b'..'`; AUC/AP/precision-marker results identical to original Py2) and `complex_comparison.py` `main()` (deterministic metrics identical to original Py2; clique metrics are sampled and vary run-to-run in the original too). Unit tests unchanged — they don't reach these `main()` reads — mostly **[UNTESTED]**
+- [x] **Text files opened with `"rb"`** → `"r"`: 45 reads in 23 files (only `"rb"` left is the pickle at `postprocessing_util/complex_enrichment.py:53`). `complex_map_website/load_db.py` (feeds `csv.reader`) uses `"r", newline=''`. Verified end-to-end: `prcurve.py` (pair IDs no longer print as `b'..'`; AUC/AP/precision-marker results identical to original Py2) and `complex_comparison.py` `main()` (deterministic metrics identical to original Py2; clique metrics are sampled and vary run-to-run in the original too). Unit tests at the time didn't reach these `main()` reads — mostly **[UNTESTED]**; `prcurve.py` `main()` is now **[TESTED]** by `test_prcurve` (added later)
 - [x] **Text files opened for writing with `"wb"`** → `"w"`: 20 opens in 14 files (only `"wb"` left are the 2 pickles in `postprocessing_util/complex_enrichment.py`). All were plain `.write()` of str. Verified end-to-end vs original code on Py2 (outputs compared with lines/IDs order-normalised): `complex_merge.py`, `cluster2pairwise.py`, `cluster2cliquesize.py`, `trim_clusters2threshold.py` (run with networkx/agglomcluster stubbed) identical; `split_complexes.py` writes all 6 files correctly but see next item — **[UNTESTED]** by unit tests
 - [x] **`split_complexes.py --random_seed` reproducible again, and identical on Py2 and Py3**: list order before each seeded `np.random.shuffle` came from `set` iteration, which Py3 randomises per process (numpy's seeded shuffle itself is identical across versions — checked numpy 1.16 vs 1.24). Set-derived lists now get a canonical order (`_canonical_order`) before shuffling: `merged_complexes` in `main()`, `large_pairs` via `sorted(set(clust))` (2 sites), and the intersection in `remove_intersection_random`. Caller-supplied lists and `complex_list` in `remove_overlapping_complexes` are already ordered and left alone; `remove_intersection` doesn't shuffle. Verified: identical splits on Py2 and Py3 (3 hash seeds) for default, `--size_threshold/--threshold_fraction` and `--merge_threshold 0.5`; `test_split_complexes`/`test_merge_complexes` pass on both under several hash seeds. **Note:** a given seed does not reproduce splits made with the old code (that order came from Py2's internal hash-table layout); keep old split files as the record — **[UNTESTED]** by unit tests (end-to-end checked)
 - [x] Py2-produced `.pkl` inputs: `complex_enrichment.py` `--resume_from_checkpoint` now uses `load_checkpoint()` — tries a plain `pickle.load`, and on `UnicodeDecodeError` (Py2 pickle on Py3) reloads with `encoding='latin1'` and re-decodes the `description` column as UTF-8 (the Py2 script stored descriptions as UTF-8 bytes, which latin1 alone turns into mojibake `CafÃ©`). Verified with a checkpoint written by the original script on Py2 (mocked g:Profiler, non-ASCII descriptions): resume on Py3 gives output identical to resuming with the original code on Py2; Py3- and Py2-written checkpoints still resume correctly on their own version; original code on Py3 fails with `UnicodeDecodeError`. The only other pickle load is `features/ExtractFeatures/canned_scripts/average_features.py:27` `pd.read_pickle` — pandas already falls back to latin1 there (feature DataFrames, no pre-encoded strings), left as is; old-pandas pickles may still fail to unpickle on new pandas — **[UNTESTED]**. No unit test — **[UNTESTED]** by the suite
 
 ## 3. Removed / changed library APIs
 
-- [x] `scipy.misc.comb` → `scipy.special.comb` (`import scipy.misc as misc` → `import scipy.special as special`; 13 call sites). Verified: `test_shared_bait_feature` 9/9 on Py2 + Py3; `test_complex_comparison` 18/18 and `testClustering` pass on Py2 (Py3 still blocked by print statements)
+- [x] `scipy.misc.comb` → `scipy.special.comb` (`import scipy.misc as misc` → `import scipy.special as special`; 13 call sites). Verified: `test_shared_bait_feature` 9/9 on Py2 + Py3; `test_complex_comparison` 18/18 and `testClustering` pass on Py2 (and on Py3 after the print fixes)
   - [x] `evaluation/complex_comparison.py` (`clique_comparison`, `clique_comparison_exact`) — **[TESTED]**
   - [x] `features/shared_bait_feature.py` (`pval_old`) — **[TESTED]**
   - [x] `features/shared_bait_feature_wsampling.py` — **[UNTESTED]** (compiles on Py3)
@@ -130,10 +134,10 @@ How to run the clustering test without networkx/agglomcluster installed: a wrapp
     - `mmr_pwmmr_hmean` accepted `topN` but ignored it → passes it through
     - `pwmmr` divided by all clusters (too small); `ppv` weighted by all clusters (NaN, so `acc` NaN); `precision_measure` used all cluster lengths (`ValueError`, so `precision_recall_product` too) → all now use the first `topN` clusters
     - **[TESTED]** by new `testComplexComparisonTopN`: for 9 metrics, `metric(topN=k)` equals the metric on a comparison built from `clusters[:k]` (2 datasets, every k incl. k > number of clusters), plus a hand-computed `mmr(topN=1)`; test fails on the previous code
-- [x] `evaluation/plots/prcurve.py` `_binary_clf_curve`: `sklearn.metrics.ranking` removed in sklearn 0.24 → local copy of the function (adapted from sklearn, BSD-3) so it no longer depends on sklearn private internals. Verified identical `fps`/`tps`/`thresholds` vs sklearn 0.24 (`_ranking`) and 0.20 (`ranking`) on 300 random cases (ties, weights, single class, lists). End-to-end `prcurve.py` run on synthetic data (default and `--weight_positives`): AUC, average precision and every precision-marker recall/threshold identical to original code on Py2 — **[UNTESTED]** by unit tests
+- [x] `evaluation/plots/prcurve.py` `_binary_clf_curve`: `sklearn.metrics.ranking` removed in sklearn 0.24 → local copy of the function (adapted from sklearn, BSD-3) so it no longer depends on sklearn private internals. Verified identical `fps`/`tps`/`thresholds` vs sklearn 0.24 (`_ranking`) and 0.20 (`ranking`) on 300 random cases (ties, weights, single class, lists). End-to-end `prcurve.py` run on synthetic data (default and `--weight_positives`): AUC, average precision and every precision-marker recall/threshold identical to original code on Py2 — **[TESTED]** by `test/test_prcurve.py` (added later; matches sklearn's `precision_recall_curve`)
 - [x] `import matplotlib.mlab` — was never actually broken (module still exists in matplotlib 3.x) and was unused in all 5 files; removed the dead imports from `evaluation/plots/prcurve.py`, `precision_score_curve.py`, `plot_chromatogram.py`, `plot_sparklines.py`, `model_fitting/cross_validation/evaluate_crossvalidation.py`
-- [ ] `pd.read_table` → `pd.read_csv(sep=...)` in `features/add_label.py`, `alphabetize_pairs.py`, `combine_feature_matrices.py` (deprecation, not breaking) — **[UNTESTED]**
-- [ ] Sweep for other pandas ≥2 removals (`DataFrame.append`, `.iteritems`, `sort(columns=)`) after the run — **[UNTESTED]**
+- [ ] `pd.read_table` → `pd.read_csv(sep=...)` (deprecation, not breaking; still works in pandas 3.1). Live calls in 8 files: `features/add_label.py`, `features/alphabetize_pairs.py`, `features/combine_feature_matrices.py`, `features/select_feature_columns.py`, `features/ExtractFeatures/Features.py` (`read_table(infile, index_col=0)`: default `sep` is tab, so needs `sep='\t'`), `preprocessing_util/msblender2elution.py`, `preprocessing_util/elutionCluster.py`, `postprocessing_util/diffusion_clustering.py` (deferred) — **[UNTESTED]**
+- [x] Sweep for other pandas ≥2 removals: `DataFrame.append` fixed (Section 0, Colab-like run); grep finds no `.iteritems`, `sort(columns=)`, `sort_index(by=)`, `.ix`, `as_matrix`, `get_value`/`set_value` or `pd.Panel` in in-scope code; suite passes on pandas 3.1. Code no test reaches could still hit subtler behaviour changes — **[UNTESTED]** beyond the grep
 
 ## 4. Packaging & Colab usability
 
@@ -152,7 +156,7 @@ How to run the clustering test without networkx/agglomcluster installed: a wrapp
 
 ## 6. Close the test gaps (recommended, small)
 
-Only 7 of 77 in-scope modules have any test; none of the CLI scripts are tested. Cheapest high-value additions:
+Originally only 7 of 77 in-scope modules had any test and no CLI script was tested. Since then: every file is compile-checked (`test_compile`) and `prcurve.py` `main()` is run end to end (`test_prcurve`). Cheapest high-value additions:
 - [x] **Fixed flaky `test_shared_bait_feature` tests**: added `get_pair()` helper that matches a pair in either orientation and asserts exactly one row; all 25 active pair lookups use it. Previously Py2 always failed 3 tests and Py3 failed on some hash seeds. (Underlying output orientation is still hash-order dependent — optionally sort `gene_id1`/`gene_id2` in `shared_bait_feature` output for reproducible files)
 - [x] `testClustering` — now asserts the clusters (sorted) equal `[['A','B','C'],['D','E','F']]` (Py2 baseline output). Passes in py3colab, base Py3.8 and Py2
 - [x] `complex_comparison` — `testComplexComparisonTopN` passes `topN=` (covers the `.ix` → `.iloc` fixes)
